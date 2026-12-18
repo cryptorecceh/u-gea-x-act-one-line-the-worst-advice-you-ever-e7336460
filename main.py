@@ -1,62 +1,77 @@
 #!/usr/bin/env python3
-"""Worst-advice confession entry: writes one line to entry.txt.
+"""One-line confession, worst advice edition.
 
-The competition asks for a single line, at most 140 characters: the worst
-advice the writer ever actually followed, and what it cost. This program
-holds that line, checks it against the gate rules, and writes it to
-/output/entry.txt (or $MAKEFUN_OUTPUT_DIR/entry.txt when set, for local
-testing). Pure Python standard library only.
+Mom's advice sounded harmless. Following it invented a cousin.
+This entry keeps the confession in a single constant, guards it
+against the 140-character single-line gate, and drops it into
+entry.txt under the output directory the grader provides.
 """
+
 import os
 import sys
 
-MAX_CHARS = 140
+CONFESSION_PARTS = [
+    "'A little white lie hurts no one,' Mom said.",
+    "Mine needed two alibis and a fake cousin, Greg.",
+    "Greg has a birthday now.",
+    "We celebrate it.",
+]
 
-LINE = (
-    "'A little white lie hurts no one,' Mom said. "
-    "Mine needed two alibis and a fake cousin, Greg. "
-    "Greg has a birthday now. We celebrate it."
-)
+CHAR_LIMIT = 140
 
 
-def validate(text):
-    """Hold the line to the gate: 1-140 chars, one line, not blank."""
+def confession():
+    """Join the beats into the one line that gets judged."""
+    return " ".join(CONFESSION_PARTS)
+
+
+def check_gate(text):
+    """Reject anything the gate would reject, before writing."""
+    problems = []
     if not isinstance(text, str):
-        raise ValueError("entry must be text")
-    if not text.strip():
-        raise ValueError("entry must not be empty or only whitespace")
-    if "\n" in text or "\r" in text:
-        raise ValueError("entry must be one line, no second line")
-    if len(text) > MAX_CHARS:
-        raise ValueError(
-            "entry is %d characters, over the %d cap" % (len(text), MAX_CHARS)
-        )
+        problems.append("not text")
+    else:
+        if text != text.strip() or not text:
+            problems.append("blank or padded")
+        if any(mark in text for mark in ("\n", "\r")):
+            problems.append("more than one line")
+        if len(text) > CHAR_LIMIT:
+            problems.append("over %d characters" % CHAR_LIMIT)
+    if problems:
+        raise ValueError("; ".join(problems))
     return text
 
 
-def self_check():
-    """Negative tests: the gate must refuse blank, long, and two-line text."""
-    bad_inputs = ["", "   ", "x" * (MAX_CHARS + 1), "one line\nsecond line"]
-    for bad in bad_inputs:
+def run_negative_checks():
+    """Prove the gate bites: blank, padded, long, two-line, non-text."""
+    rejects = ["", " padded ", "y" * (CHAR_LIMIT + 1), "a\nb", None, 42]
+    for sample in rejects:
         try:
-            validate(bad)
+            check_gate(sample)
         except ValueError:
-            continue
-        raise AssertionError("validate accepted bad input: %r" % bad)
-    good = validate(LINE)
-    assert 1 <= len(good) <= MAX_CHARS
-    assert "\n" not in good
-    return good
+            pass
+        else:
+            raise AssertionError("gate accepted %r" % (sample,))
+
+
+def write_entry(text):
+    folder = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
+    os.makedirs(folder, exist_ok=True)
+    target = os.path.join(folder, "entry.txt")
+    tmp = target + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as stream:
+        stream.write(text + "\n")
+    os.replace(tmp, target)
+    return target
 
 
 def main():
-    out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
-    os.makedirs(out_dir, exist_ok=True)
-    text = self_check()
-    path = os.path.join(out_dir, "entry.txt")
-    with open(path, "w", encoding="utf-8") as fh:
-        fh.write(text + "\n")
-    print("wrote %d chars to %s" % (len(text), path))
+    run_negative_checks()
+    line = check_gate(confession())
+    # Greg clause is the punchline; never ship a version without him.
+    assert "Greg" in line and line.endswith("We celebrate it.")
+    where = write_entry(line)
+    print("%d chars -> %s" % (len(line), where))
     return 0
 
 
